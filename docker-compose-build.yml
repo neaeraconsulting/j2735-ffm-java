@@ -4,6 +4,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile-build
+      args:
+        TARGETARCH: amd64
+        JEXTRACT_ARCH: x64
+        LIBRARY_SUFFIX:
     image: build-container:latest
     restart: no
     volumes:

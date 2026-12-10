@@ -20,7 +20,7 @@
 #
 # Build container for Java app
 #
-FROM gradle:9.1.0-jdk25-noble AS builder
+FROM eclipse-temurin:25-jdk-noble AS builder
 USER root
 WORKDIR /home/app
 
@@ -31,12 +31,10 @@ COPY ./j2735-2024-api/settings.gradle   /home/app/j2735-2024-api
 COPY ./j2735-2024-api/gradle            /home/app/j2735-2024-api/gradle
 COPY ./j2735-2024-api/gradlew           /home/app/j2735-2024-api/gradlew
 
-# lib
+# lib (an included build of the api, so it runs on the api's Gradle wrapper)
 COPY ./j2735-2024-ffm-lib/src/main/java     /home/app/j2735-2024-ffm-lib/src/main/java
 COPY ./j2735-2024-ffm-lib/build.gradle      /home/app/j2735-2024-ffm-lib
 COPY ./j2735-2024-ffm-lib/settings.gradle   /home/app/j2735-2024-ffm-lib
-COPY ./j2735-2024-ffm-lib/gradle            /home/app/j2735-2024-ffm-lib/gradle
-COPY ./j2735-2024-ffm-lib/gradlew           /home/app/j2735-2024-ffm-lib/gradlew
 
 RUN chmod +x /home/app/j2735-2024-api/gradlew && cd j2735-2024-api && ./gradlew clean build
 

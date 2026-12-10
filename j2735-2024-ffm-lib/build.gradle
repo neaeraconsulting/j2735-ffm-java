@@ -79,6 +79,14 @@ publishing {
                         organizationUrl = 'https://neaeraconsulting.com/'
                     }
                 }
+                contributors {
+                    contributor {
+                        name = 'Paige Monington'
+                        url = 'https://github.com/pmonington'
+                        organization = 'Trihydro'
+                        organizationUrl = 'https://www.trihydro.com/'
+                    }
+                }
                 scm {
                     connection = 'scm:git:https://github.com/neaeraconsulting/j2735-ffm-java'
                     developerConnection = 'scm:git:https://github.com/neaeraconsulting/j2735-ffm-java'

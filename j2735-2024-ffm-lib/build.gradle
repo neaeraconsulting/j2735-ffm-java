@@ -82,7 +82,6 @@ publishing {
                 contributors {
                     contributor {
                         name = 'Paige Monington'
-                        url = 'https://github.com/pmonington'
                         organization = 'Trihydro'
                         organizationUrl = 'https://www.trihydro.com/'
                     }

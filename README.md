@@ -476,21 +476,16 @@ $env:BUILD_TYPE="Debug"
 docker compose -f docker-compose-build-windows.yml up --build -d
 ```
 
-The DLL and `convert-v2x.exe` (plus `.pdb` files for a Debug build) will be copied to the `/lib` folder, and Windows-specific jextract Java code is copied to `/generated-jextract-windows`.  Copy the generated code to:
+The DLL and `convert-v2x.exe` (plus `.pdb` files for a Debug build) will be copied to the `/lib` folder, and Windows-specific jextract Java code is copied to `/generated-jextract-windows`.
 
-* folder: `/j2735-2024-ffm-lib/src/main/java/generated`
-  * linux code in subfolder: `/linux`
-  * windows code in subfolder: `/windows`
+The build containers keep running after copying their output, so stop them with `docker compose -f <compose file> down`.  To have the container exit by itself instead, as the CI does, run it with `KEEP_ALIVE=false`:
 
-Edit both copies of `convert_h.java`.  Replace this generated code:
-
-```java
-    static final SymbolLookup SYMBOL_LOOKUP = SymbolLookup.libraryLookup(System.mapLibraryName("asnapplication"), LIBRARY_ARENA)
-            .or(SymbolLookup.loaderLookup())
-            .or(Linker.nativeLinker().defaultLookup());
+```bash
+docker compose -f docker-compose-build.yml build
+docker compose -f docker-compose-build.yml run --rm -e KEEP_ALIVE=false build-container
 ```
 
-with this:
+The build images replace jextract's default library lookup in the generated `convert_h.java` with:
 
 ```java
     // Manual project customization: MessageFrameCodec supplies the lookup for
@@ -500,32 +495,26 @@ with this:
 
 to facilitate the method this library uses for loading the library, instead of the default lookup code.
 
-After regenerating the native libraries to the `lib` folder, also be sure to copy them to [j2735-2024-ffm-lib/lib](j2735-2024-ffm-lib/lib) and to the [j2735-2024-ffm-lib/src/test/resources/j2735ffm](j2735-2024-ffm-lib/src/test/resources/j2735ffm) folder since they are required for publication and the unit tests in that Java project via:
+After a build, copy its output to the checked-in locations with [scripts/copy-native-build.sh](scripts/copy-native-build.sh), giving the platform that was built: `linux-x64`, `linux-arm64` or `windows-x64`.  For example, after the x64 build:
 
 ```bash
-cd lib
-cp libasnapplication.so ../j2735-2024-ffm-lib/lib/
-cp libasnapplication-arm64.so ../j2735-2024-ffm-lib/lib/
-cp asnapplication.dll ../j2735-2024-ffm-lib/lib/
-cp libasnapplication.so ../j2735-2024-ffm-lib/src/test/resources/j2735ffm/
-cp libasnapplication-arm64.so ../j2735-2024-ffm-lib/src/test/resources/j2735ffm/
-cp asnapplication.dll ../j2735-2024-ffm-lib/src/test/resources/j2735ffm/
+bash scripts/copy-native-build.sh linux-x64
 ```
 
-Also copy the CLI executables to [j2735-2024-ffm-lib/lib](j2735-2024-ffm-lib/lib):
+It copies the library to [j2735-2024-ffm-lib/lib](j2735-2024-ffm-lib/lib), for publication, and to [j2735-2024-ffm-lib/src/test/resources/j2735ffm](j2735-2024-ffm-lib/src/test/resources/j2735ffm), for the unit tests, the `convert-v2x` CLI to [j2735-2024-ffm-lib/lib](j2735-2024-ffm-lib/lib), and the Java bindings to `j2735-2024-ffm-lib/src/main/java/generated/linux` or `/windows`.  The Linux bindings come from the x64 build; the arm64 build's differ slightly (e.g. `wchar_t` is unsigned there), so the script doesn't copy them.  It then lists the checked-in files that changed, if any, to commit.
 
+The first time a Linux CLI is added, make it executable in git:
 ```bash
-cp convert-v2x ../j2735-2024-ffm-lib/lib/
-cp convert-v2x-arm64 ../j2735-2024-ffm-lib/lib/
-cp convert-v2x.exe ../j2735-2024-ffm-lib/lib/
-```
-
-and make the linux tools executable in git:
-```bash
-cd ../j2735-2024-ffm-lib/lib
+cd j2735-2024-ffm-lib/lib
 git update-index --chmod=+x convert-v2x
 git update-index --chmod=+x convert-v2x-arm64
 ```
+
+### CI verification of the checked-in binaries
+
+The binaries and bindings are built locally and checked in; the CI only verifies them.  The builds are reproducible, so building the same sources always gives identical files.  The [Verify the native build images](.github/workflows/docker-build-images.yml) workflow builds the three build images (Linux x64, Linux arm64 and Windows x64), which also runs the `convert-v2x` CLI tests, and runs `scripts/copy-native-build.sh` to check that the checked-in libraries, CLIs and bindings are identical to the build output.  The [Verify the API image](.github/workflows/docker-api-image.yml) workflow builds and starts the demo API image and runs [scripts/test-api-image.sh](scripts/test-api-image.sh) against it.
+
+Both run on pull requests that change the files they cover, such as the C code, the build images or the checked-in binaries, and before every publish to Maven Central, but not on every push.  If the native check fails, rebuild with the build images, copy the output with `scripts/copy-native-build.sh` and commit it; the failed run uploads its build output as an artifact for comparison.
 
 ## Unit Tests
 

@@ -49,13 +49,14 @@ FROM eclipse-temurin:25-jre-noble
 WORKDIR /home
 
 # Patch glibc for CVE-2026-136270 (Trivy: HIGH). The base image ships 2.39-0ubuntu8.12.
-# Only these packages are upgraded, pinned to an exact version so builds stay reproducible.
+# Only these packages are upgraded, to the newest available build (not pinned, so the build
+# keeps working when Ubuntu or the base image moves on). The build fails if the result is
+# still older than the first fixed version.
 # Remove this once the eclipse-temurin base image ships 2.39-0ubuntu8.13 or later.
-# If apt can no longer find this version (Ubuntu published a newer one), update the pin.
-ARG GLIBC_VERSION=2.39-0ubuntu8.13
+ARG GLIBC_MIN_VERSION=2.39-0ubuntu8.13
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade \
-        libc6=${GLIBC_VERSION} libc-bin=${GLIBC_VERSION} locales=${GLIBC_VERSION} \
+    && apt-get install -y --no-install-recommends --only-upgrade libc6 libc-bin locales \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge "${GLIBC_MIN_VERSION}" \
     && rm -rf /var/lib/apt/lists/*
 
 # Unprivileged user to run the app. The jar and native library stay root-owned and read-only.

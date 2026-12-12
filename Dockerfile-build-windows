@@ -156,6 +156,27 @@ RUN Invoke-WebRequest -Uri "https://download.java.net/java/early_access/jextract
         --library asnapplication \
         C:\\build\\src\\convert.h
 
+# jextract ends some files with a Windows line ending.  Use LF throughout, like the checked-in
+# bindings, so they can be compared byte for byte
+RUN Get-ChildItem C:\build\java-src -Recurse -Filter *.java | ForEach-Object { \
+        [IO.File]::WriteAllText($_.FullName, [IO.File]::ReadAllText($_.FullName).Replace([string][char]13, '')) \
+    }
+
+# Project customization of the generated bindings: MessageFrameCodec supplies the symbol lookup for
+# the caller-selected native library path, so replace jextract's default library lookup.  Fails the
+# build if jextract's output no longer has the expected declaration.  The indent is built with
+# ' ' * 4 because the RUN command line reaches PowerShell with runs of spaces collapsed.
+RUN $file = 'C:\build\java-src\generated\windows\convert_h.java' ; \
+    $source = [IO.File]::ReadAllText($file) ; \
+    $pattern = 'static final SymbolLookup SYMBOL_LOOKUP = SymbolLookup\.libraryLookup\([^;]*;' ; \
+    if ($source -notmatch $pattern) { throw 'SYMBOL_LOOKUP declaration not found in convert_h.java' } ; \
+    $nl = [string][char]10 ; \
+    $indent = ' ' * 4 ; \
+    $replacement = '// Manual project customization: MessageFrameCodec supplies the lookup for' + $nl + \
+        $indent + '// the caller-selected native library path before invoking a downcall.' + $nl + \
+        $indent + 'public static SymbolLookup SYMBOL_LOOKUP;' ; \
+    [IO.File]::WriteAllText($file, [regex]::Replace($source, $pattern, $replacement))
+
 ## Entrypoint for debugging
 #ENTRYPOINT ["powershell", "-Command", "while ($true) { Start-Sleep -Seconds 3600 }"]
 CMD ["powershell", "-File", "C:\\build\\run-jextract.ps1"]

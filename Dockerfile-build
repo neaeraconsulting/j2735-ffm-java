@@ -104,6 +104,12 @@ RUN if [ "$TARGETARCH" = "arm64" ]; then \
   --library asnapplication \
   /build/src/convert.h
 
+# Project customization of the generated bindings: MessageFrameCodec supplies the symbol lookup for
+# the caller-selected native library path, so replace jextract's default library lookup.  Fails the
+# build if jextract's output no longer has the expected declaration.
+RUN perl -0777 -pi -e 's/static final SymbolLookup SYMBOL_LOOKUP = SymbolLookup\.libraryLookup\([^;]*;/\/\/ Manual project customization: MessageFrameCodec supplies the lookup for\n    \/\/ the caller-selected native library path before invoking a downcall.\n    public static SymbolLookup SYMBOL_LOOKUP;/ or die "SYMBOL_LOOKUP declaration not found in convert_h.java\n"' \
+  /build/java-src/generated/linux/convert_h.java
+
 
 ## Entrypoint for debugging
 #ENTRYPOINT ["tail", "-f", "/dev/null"]

@@ -78,11 +78,22 @@ if(WIN32)
     set_target_properties(asnapplication PROPERTIES PREFIX "")
 endif()
 
+# Reproducible Windows binaries: by default lld writes the link time into the PE headers, so every
+# build differs.  CI checks that the checked-in binaries are identical to a fresh build.
+if(WIN32)
+    target_link_options(asnapplication PRIVATE -Wl,--no-insert-timestamp)
+endif()
+
 # CLI utility for exercising convert_bytes() from the command line
 add_executable(convert-v2x
         src/main.c
 )
 target_link_libraries(convert-v2x PRIVATE asnapplication)
+
+# Reproducible, as for the library above
+if(WIN32)
+    target_link_options(convert-v2x PRIVATE -Wl,--no-insert-timestamp)
+endif()
 
 # So convert-v2x finds libasnapplication.so sitting next to it once copied
 # out of the build tree, matching how Windows resolves the DLL from the

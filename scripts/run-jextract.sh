@@ -13,5 +13,8 @@ cp -r /build/generated-files/* /generated-files
 # Copy the generated Java code to the shared volume (architecture-independent)
 cp -r /build/java-src/* /generated-jextract
 
-# Keep the container running
-tail -f /dev/null
+# Keep the container running, unless KEEP_ALIVE=false (as in CI, which runs it with
+# `docker compose run --rm -e KEEP_ALIVE=false ...` and needs it to exit)
+if [ "${KEEP_ALIVE:-true}" != "false" ]; then
+  tail -f /dev/null
+fi

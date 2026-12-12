@@ -29,5 +29,8 @@ Copy-Item -Recurse -Force C:\build\generated-files\* C:\generated-files\
 New-Item -ItemType Directory -Force C:\generated-jextract-windows | Out-Null
 Copy-Item -Recurse -Force C:\build\java-src\* C:\generated-jextract-windows\
 
-# Keep the container running
-while ($true) { Start-Sleep -Seconds 3600 }
+# Keep the container running, unless KEEP_ALIVE=false (as in CI, which runs it with
+# `docker compose run --rm -e KEEP_ALIVE=false ...` and needs it to exit)
+if ($env:KEEP_ALIVE -ne 'false') {
+    while ($true) { Start-Sleep -Seconds 3600 }
+}

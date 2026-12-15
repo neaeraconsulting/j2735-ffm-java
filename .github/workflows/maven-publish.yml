@@ -142,6 +142,12 @@ jobs:
               ;;
           esac
 
+      # publish and jreleaserDeploy don't depend on the tests, and ci.yml runs on branch pushes and
+      # pull requests, not on the commit a release tags, so build and test it here before anything
+      # is signed or uploaded.  The same command as ci.yml's library job
+      - name: Build and test
+        run: ./gradlew build
+
       # JReleaser's in-memory signing needs the public key as well as the private key, to verify
       # each signature it makes.  The environments store only the private key, as the other
       # repositories set up by gh maven-central do, so export the public key from it.  Importing a
@@ -191,6 +197,15 @@ jobs:
           # Release to Maven Central only, not to GitHub (skipRelease in build.gradle), but
           # JReleaser still requires a token
           JRELEASER_GITHUB_TOKEN: 'dummy-github-token-dont-release-to-github'
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-${{ case(inputs.snapshot, 'snapshot', 'release') }}
+          path: j2735-2024-ffm-lib/build/reports/tests/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Upload Gradle problems report
         if: always()

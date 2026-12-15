@@ -61,22 +61,29 @@ jobs:
           echo "Version is ${version}"
           echo "VERSION=${version}" >> "$GITHUB_OUTPUT"
 
-      - name: Verify Release Version
-        if: ${{ !inputs.snapshot && endsWith(steps.get_version.outputs.VERSION, '-SNAPSHOT') }}
+      # A release's version must not end with -SNAPSHOT and a snapshot's must.  The check is
+      # case-sensitive, like JReleaser's snapshot pattern, which picks the deployer, and the
+      # ${VERSION%-SNAPSHOT} in the snapshot tag check, so it is done in bash rather than with
+      # endsWith(), which ignores case.  A version ending in another case, such as
+      # '3.1.0-snapshot', is rejected for both: JReleaser would deploy it as a release
+      - name: Verify Version
         env:
+          SNAPSHOT: ${{ inputs.snapshot }}
           VERSION: ${{ steps.get_version.outputs.VERSION }}
         run: |
-          echo "::error::Version '$VERSION' must not end with -SNAPSHOT for a release"
-          exit 1
-
-      # Fail the build if the version is not already a SNAPSHOT version
-      - name: Verify Snapshot Version
-        if: ${{ inputs.snapshot && !endsWith(steps.get_version.outputs.VERSION, '-SNAPSHOT') }}
-        env:
-          VERSION: ${{ steps.get_version.outputs.VERSION }}
-        run: |
-          echo "::error::Version '$VERSION' does not end with -SNAPSHOT"
-          exit 1
+          if [[ "$VERSION" != *-SNAPSHOT && "${VERSION,,}" == *-snapshot ]]; then
+            echo "::error::Version '$VERSION' ends with '${VERSION: -9}': use upper case -SNAPSHOT for a snapshot"
+            exit 1
+          fi
+          if [ "$SNAPSHOT" = "true" ]; then
+            if [[ "$VERSION" != *-SNAPSHOT ]]; then
+              echo "::error::Version '$VERSION' does not end with -SNAPSHOT"
+              exit 1
+            fi
+          elif [[ "$VERSION" == *-SNAPSHOT ]]; then
+            echo "::error::Version '$VERSION' must not end with -SNAPSHOT for a release"
+            exit 1
+          fi
 
       # Verify the release tag is the version, optionally after a prefix such as 'j2735-ffm-java-'
       # or 'v'.  The prefix can't end in a digit or '.', so tag 'v13.0.0' doesn't match version

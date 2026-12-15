@@ -46,11 +46,13 @@ jobs:
             runner: ubuntu-24.04
             compose-file: docker-compose-build.yml
             service: build-container
+            bindings-dir: generated-jextract
           # Native arm64 runner, so no QEMU emulation
           - arch: arm64
             runner: ubuntu-24.04-arm
             compose-file: docker-compose-build-arm64.yml
             service: build-container-arm64
+            bindings-dir: generated-jextract-arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     env:
@@ -66,7 +68,8 @@ jobs:
         run: docker compose -f "$COMPOSE_FILE" build
 
       # Runs the image's own export script with the Compose file's mounts.  KEEP_ALIVE=false makes
-      # it exit after copying the binaries to ./lib and the bindings to ./generated-jextract
+      # it exit after copying the binaries to ./lib and the bindings to ./generated-jextract (x64)
+      # or ./generated-jextract-arm64
       - name: Export the binaries and bindings
         run: |
           mkdir -p lib
@@ -83,7 +86,7 @@ jobs:
           name: native-build-linux-${{ matrix.arch }}
           path: |
             lib/
-            generated-jextract/generated/
+            ${{ matrix.bindings-dir }}/generated/
           if-no-files-found: ignore
           retention-days: 7
 

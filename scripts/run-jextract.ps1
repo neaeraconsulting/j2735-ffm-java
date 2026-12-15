@@ -26,7 +26,12 @@ Copy-Item -Recurse -Force C:\build\generated-files\* C:\generated-files\
 
 # Copy the generated Java code to the shared volume (separate folder from the
 # Linux output -- these bindings are Windows-specific and must not overwrite it)
+# Clear the previous build's bindings first: the folder persists between builds, and a class
+# jextract no longer generates must not be copied back to the checked-in bindings by
+# scripts/copy-native-build.sh.  Only the generated folder is removed, so the folder's own tracked
+# files stay
 New-Item -ItemType Directory -Force C:\generated-jextract-windows | Out-Null
+Remove-Item -Recurse -Force C:\generated-jextract-windows\generated -ErrorAction SilentlyContinue
 Copy-Item -Recurse -Force C:\build\java-src\* C:\generated-jextract-windows\
 
 # Keep the container running, unless KEEP_ALIVE=false (as in CI, which runs it with

@@ -460,7 +460,7 @@ The unzipped C files are copied to the `generated-files` folder.  They are not p
 
 The compiled shared library and the `convert-v2x` CLI are copied to the `lib` folder (`libasnapplication.so` and `convert-v2x` for x86_64, `libasnapplication-arm64.so` and `convert-v2x-arm64` for ARM64).
 
-The Java source code for Linux from jextract is copied to the `generated-jextract` folder.
+The Java source code for Linux from jextract is copied to the `generated-jextract` folder by the x64 build, and to the `generated-jextract-arm64` folder by the arm64 build.  Both builds generate the package `generated.linux`, but only the x64 bindings are checked in (see below).  Each build clears its folder's previous bindings first, so the folder only ever holds the current build's classes.
 
 The Windows images can only be built on a Windows machine.
 To rebuild the Windows DLL, switch Docker Desktop to Windows Containers, and run:
@@ -512,9 +512,20 @@ git update-index --chmod=+x convert-v2x-arm64
 
 ### CI verification of the checked-in binaries
 
-The binaries and bindings are built locally and checked in; the CI only verifies them.  The builds are reproducible, so building the same sources always gives identical files.  The [Verify the native build images](.github/workflows/docker-build-images.yml) workflow builds the three build images (Linux x64, Linux arm64 and Windows x64), which also runs the `convert-v2x` CLI tests, and runs `scripts/copy-native-build.sh` to check that the checked-in libraries, CLIs and bindings are identical to the build output.  The [Verify the API image](.github/workflows/docker-api-image.yml) workflow builds and starts the demo API image and runs [scripts/test-api-image.sh](scripts/test-api-image.sh) against it.
+The binaries and bindings are built locally and checked in; the CI only verifies them.  The builds are reproducible, so building the same sources always gives identical files.  For that, the build images pin their toolchains: [Dockerfile-build](Dockerfile-build) pins the Debian image by its dated tag and digest, the Debian packages (clang, cmake and their dependencies) by a `DEBIAN_SNAPSHOT` timestamp on snapshot.debian.org, and the jextract image and download by digest and checksum.  [Dockerfile-build-windows](Dockerfile-build-windows) pins the versions of CMake, llvm-mingw, Ninja and jextract.  The [Verify the native build images](.github/workflows/docker-build-images.yml) workflow builds the three build images (Linux x64, Linux arm64 and Windows x64), which also runs the `convert-v2x` CLI tests, and runs `scripts/copy-native-build.sh` to check that the checked-in libraries, CLIs and bindings are identical to the build output.  The [Verify the API image](.github/workflows/docker-api-image.yml) workflow builds and starts the demo API image and runs [scripts/test-api-image.sh](scripts/test-api-image.sh) against it.
 
 Both run on pull requests that change the files they cover, such as the C code, the build images or the checked-in binaries, and before every publish to Maven Central, but not on every push.  If the native check fails, rebuild with the build images, copy the output with `scripts/copy-native-build.sh` and commit it; the failed run uploads its build output as an artifact for comparison.
+
+#### Updating the Linux toolchain
+
+The Linux toolchain only changes when its pins in [Dockerfile-build](Dockerfile-build) do.  To move to newer Debian packages:
+
+1. Pick a newer dated tag of the Debian image, such as `debian:trixie-YYYYMMDD-slim`, and its multi-arch digest (from Docker Hub or `docker buildx imagetools inspect debian:trixie-YYYYMMDD-slim`), and put both in the `FROM` line of the `build-shared` stage.
+2. Set `DEBIAN_SNAPSHOT` to the same date, as `YYYYMMDDT000000Z`.
+3. Rebuild the x64 and arm64 images, and run `scripts/copy-native-build.sh` for `linux-x64` and `linux-arm64`.
+4. Commit the new pins together with any binaries and bindings that changed.
+
+The changed pins also invalidate Docker's layer cache, so a local rebuild uses the new toolchain.
 
 ## Unit Tests
 

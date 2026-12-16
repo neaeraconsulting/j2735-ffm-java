@@ -64,8 +64,17 @@ jobs:
         with:
           submodules: true
 
+      # The optional JEXTRACT_BASE_URL repository variable replaces the jextract download folder,
+      # for when download.java.net no longer has the pinned build (see the README)
       - name: Build the image
-        run: docker compose -f "$COMPOSE_FILE" build
+        env:
+          JEXTRACT_BASE_URL: ${{ vars.JEXTRACT_BASE_URL }}
+        run: |
+          build_args=()
+          if [ -n "$JEXTRACT_BASE_URL" ]; then
+            build_args+=(--build-arg "JEXTRACT_BASE_URL=$JEXTRACT_BASE_URL")
+          fi
+          docker compose -f "$COMPOSE_FILE" build "${build_args[@]}"
 
       # Runs the image's own export script with the Compose file's mounts.  KEEP_ALIVE=false makes
       # it exit after copying the binaries to ./lib and the bindings to ./generated-jextract (x64)
@@ -108,9 +117,15 @@ jobs:
         with:
           submodules: true
 
+      # The optional JEXTRACT_BASE_URL repository variable replaces the jextract download folder,
+      # as in the Linux job
       - name: Build the image
+        env:
+          JEXTRACT_BASE_URL: ${{ vars.JEXTRACT_BASE_URL }}
         run: |
-          docker compose -f docker-compose-build-windows.yml build
+          $buildArgs = @()
+          if ($env:JEXTRACT_BASE_URL) { $buildArgs += '--build-arg', "JEXTRACT_BASE_URL=$env:JEXTRACT_BASE_URL" }
+          docker compose -f docker-compose-build-windows.yml build @buildArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # Runs the image's own export script with the Compose file's mounts.  KEEP_ALIVE=false makes

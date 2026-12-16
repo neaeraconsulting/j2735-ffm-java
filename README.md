@@ -512,7 +512,7 @@ git update-index --chmod=+x convert-v2x-arm64
 
 ### CI verification of the checked-in binaries
 
-The binaries and bindings are built locally and checked in; the CI only verifies them.  The builds are reproducible, so building the same sources always gives identical files.  For that, the build images pin their toolchains: [Dockerfile-build](Dockerfile-build) pins the Debian image by its dated tag and digest, the Debian packages (clang, cmake and their dependencies) by a `DEBIAN_SNAPSHOT` timestamp on snapshot.debian.org, and the jextract image and download by digest and checksum.  [Dockerfile-build-windows](Dockerfile-build-windows) pins the versions of CMake, llvm-mingw, Ninja and jextract.  The [Verify the native build images](.github/workflows/docker-build-images.yml) workflow builds the three build images (Linux x64, Linux arm64 and Windows x64), which also runs the `convert-v2x` CLI tests, and runs `scripts/copy-native-build.sh` to check that the checked-in libraries, CLIs and bindings are identical to the build output.  The [Verify the API image](.github/workflows/docker-api-image.yml) workflow builds and starts the demo API image and runs [scripts/test-api-image.sh](scripts/test-api-image.sh) against it.
+The binaries and bindings are built locally and checked in; the CI only verifies them.  The builds are reproducible, so building the same sources always gives identical files.  For that, the build images pin their toolchains: [Dockerfile-build](Dockerfile-build) pins the Debian image by its dated tag and digest, the Debian packages (clang, cmake and their dependencies) by a `DEBIAN_SNAPSHOT` timestamp on snapshot.debian.org, and the jextract image and download by digest and checksum.  [Dockerfile-build-windows](Dockerfile-build-windows) pins the versions and checksums of CMake, llvm-mingw, Ninja and jextract.  The [Verify the native build images](.github/workflows/docker-build-images.yml) workflow builds the three build images (Linux x64, Linux arm64 and Windows x64), which also runs the `convert-v2x` CLI tests, and runs `scripts/copy-native-build.sh` to check that the checked-in libraries, CLIs and bindings are identical to the build output.  The [Verify the API image](.github/workflows/docker-api-image.yml) workflow builds and starts the demo API image and runs [scripts/test-api-image.sh](scripts/test-api-image.sh) against it.
 
 Both run on pull requests that change the files they cover, such as the C code, the build images or the checked-in binaries, and before every publish to Maven Central, but not on every push.  If the native check fails, rebuild with the build images, copy the output with `scripts/copy-native-build.sh` and commit it; the failed run uploads its build output as an artifact for comparison.
 
@@ -526,6 +526,16 @@ The Linux toolchain only changes when its pins in [Dockerfile-build](Dockerfile-
 4. Commit the new pins together with any binaries and bindings that changed.
 
 The changed pins also invalidate Docker's layer cache, so a local rebuild uses the new toolchain.
+
+#### If a pinned download disappears
+
+The build images download their tools when they are built, and fail if a download fails or its checksum doesn't match.  The downloads are retried, so a failure that persists means a file has gone:
+
+* **jextract**: the early-access builds on download.java.net may be removed.  Host the same file, under the same name, somewhere else, and pass the URL of its folder as the `JEXTRACT_BASE_URL` build argument, such as `docker compose -f docker-compose-build.yml build --build-arg JEXTRACT_BASE_URL=https://example.com/jextract`.  In the CI, set it as the `JEXTRACT_BASE_URL` repository variable (under **Settings > Secrets and variables > Actions > Variables**), which the Linux and Windows jobs of the native build workflow pass on when it is set.  The checksum still applies, so the bindings stay the same.
+* **The Debian packages**: snapshot.debian.org keeps every snapshot, so a failure there is usually temporary: rerun the job later.
+* **CMake, llvm-mingw or Ninja**: these come from GitHub releases.  If one is removed, move to a newer version and its checksum in [Dockerfile-build-windows](Dockerfile-build-windows), and commit the rebuilt Windows binaries if they change.
+
+A newer jextract build also needs its checksums updated in both Dockerfiles, and the rebuilt bindings committed.
 
 ## Unit Tests
 

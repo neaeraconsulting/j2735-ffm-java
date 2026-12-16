@@ -32,9 +32,13 @@ FROM mcr.microsoft.com/windows/servercore:ltsc2022 AS build-shared
 SHELL ["powershell", "-NoLogo", "-NonInteractive", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
 WORKDIR C:\\build
 
+# The downloads are pinned by version and checksum, so the toolchain can't change unnoticed
 ARG CMAKE_VERSION=4.2.3
+ARG CMAKE_SHA256=eb4ebf5155dbb05436d675706b2a08189430df58904257ae5e91bcba4c86933c
 ARG LLVM_MINGW_VERSION=20260908
+ARG LLVM_MINGW_SHA256=1bcf74d06b724aeecaa6412ca85f5b26fb1da770e7cdcefa9263c9c5c3ad34b6
 ARG NINJA_VERSION=1.13.1
+ARG NINJA_SHA256=26a40fa8595694dec2fad4911e62d29e10525d2133c9a4230b66397774ae25bf
 
 # Release (default) builds an optimized binary with no .pdb. Pass
 # "--build-arg BUILD_TYPE=Debug" for an unoptimized build with a .pdb, suited
@@ -54,13 +58,23 @@ ENV BUILD_TYPE=$BUILD_TYPE
 # the calling convention is the same for MSVC- and MinGW-built DLLs, so this is ABI-safe
 # for the plain C entry points jextract binds against. Ninja is added because llvm-mingw
 # does not bundle a make.
-RUN Invoke-WebRequest -Uri "https://github.com/Kitware/CMake/releases/download/v$($env:CMAKE_VERSION)/cmake-$($env:CMAKE_VERSION)-windows-x86_64.zip" -OutFile cmake.zip ; \
+#
+# Get-Verified downloads a file, retrying up to 5 times, and fails unless its SHA-256 matches.
+RUN function Get-Verified([string] $Uri, [string] $OutFile, [string] $Sha256) { \
+        for ($attempt = 1; ; $attempt++) { \
+            try { Invoke-WebRequest -Uri $Uri -OutFile $OutFile ; break } \
+            catch { if ($attempt -ge 5) { throw ('Download failed after 5 attempts: ' + $Uri + ': ' + $_) } ; Start-Sleep -Seconds 10 } \
+        } ; \
+        $actual = (Get-FileHash -Algorithm SHA256 $OutFile).Hash ; \
+        if ($actual -ne $Sha256) { throw ('SHA-256 mismatch for ' + $Uri + ': expected ' + $Sha256 + ', got ' + $actual) } \
+    } ; \
+    Get-Verified "https://github.com/Kitware/CMake/releases/download/v$($env:CMAKE_VERSION)/cmake-$($env:CMAKE_VERSION)-windows-x86_64.zip" cmake.zip $env:CMAKE_SHA256 ; \
     Expand-Archive cmake.zip -DestinationPath C:\\ ; \
     Rename-Item "C:\\cmake-$($env:CMAKE_VERSION)-windows-x86_64" C:\\cmake ; \
-    Invoke-WebRequest -Uri "https://github.com/mstorsjo/llvm-mingw/releases/download/$($env:LLVM_MINGW_VERSION)/llvm-mingw-$($env:LLVM_MINGW_VERSION)-ucrt-x86_64.zip" -OutFile llvm-mingw.zip ; \
+    Get-Verified "https://github.com/mstorsjo/llvm-mingw/releases/download/$($env:LLVM_MINGW_VERSION)/llvm-mingw-$($env:LLVM_MINGW_VERSION)-ucrt-x86_64.zip" llvm-mingw.zip $env:LLVM_MINGW_SHA256 ; \
     Expand-Archive llvm-mingw.zip -DestinationPath C:\\ ; \
     Rename-Item "C:\\llvm-mingw-$($env:LLVM_MINGW_VERSION)-ucrt-x86_64" C:\\llvm-mingw ; \
-    Invoke-WebRequest -Uri "https://github.com/ninja-build/ninja/releases/download/v$($env:NINJA_VERSION)/ninja-win.zip" -OutFile ninja.zip ; \
+    Get-Verified "https://github.com/ninja-build/ninja/releases/download/v$($env:NINJA_VERSION)/ninja-win.zip" ninja.zip $env:NINJA_SHA256 ; \
     Expand-Archive ninja.zip -DestinationPath C:\\ninja ; \
     Remove-Item cmake.zip, llvm-mingw.zip, ninja.zip
 
@@ -134,9 +148,14 @@ FROM eclipse-temurin:25-jdk-windowsservercore-ltsc2022 AS jextract
 SHELL ["powershell", "-NoLogo", "-NonInteractive", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
 WORKDIR C:\\build
 
+# Pinned by file name and checksum.  If download.java.net removes this early-access build, host the
+# same file elsewhere and pass its folder's URL as JEXTRACT_BASE_URL (see the README); the checksum
+# still applies.  When empty, the download.java.net folder for the version is used
 ARG JEXTRACT_VERSION=25
 ARG JEXTRACT_EA=2
 ARG JEXTRACT_BUILD=2-4
+ARG JEXTRACT_SHA256=b03533eb6b249a154752b7c7bf93cdb8c147cf2f9699422e615e84b7fb652872
+ARG JEXTRACT_BASE_URL=
 
 ADD ./j2735-2024-ffm-lib                               C:/build/lib
 COPY --from=build-shared C:/build/generated-files/2024 C:/build/generated-files/2024/
@@ -146,7 +165,17 @@ COPY --from=build-shared C:/build/out                  C:/build/out/
 
 ENV JEXTRACT="C:\\jextract\\jextract-25\\bin\\jextract.bat"
 
-RUN Invoke-WebRequest -Uri "https://download.java.net/java/early_access/jextract/$($env:JEXTRACT_VERSION)/$($env:JEXTRACT_EA)/openjdk-$($env:JEXTRACT_VERSION)-jextract+$($env:JEXTRACT_BUILD)_windows-x64_bin.tar.gz" -OutFile jextract.tar.gz ; \
+RUN function Get-Verified([string] $Uri, [string] $OutFile, [string] $Sha256) { \
+        for ($attempt = 1; ; $attempt++) { \
+            try { Invoke-WebRequest -Uri $Uri -OutFile $OutFile ; break } \
+            catch { if ($attempt -ge 5) { throw ('Download failed after 5 attempts: ' + $Uri + ': ' + $_) } ; Start-Sleep -Seconds 10 } \
+        } ; \
+        $actual = (Get-FileHash -Algorithm SHA256 $OutFile).Hash ; \
+        if ($actual -ne $Sha256) { throw ('SHA-256 mismatch for ' + $Uri + ': expected ' + $Sha256 + ', got ' + $actual) } \
+    } ; \
+    $baseUrl = $env:JEXTRACT_BASE_URL ; \
+    if (-not $baseUrl) { $baseUrl = "https://download.java.net/java/early_access/jextract/$($env:JEXTRACT_VERSION)/$($env:JEXTRACT_EA)" } ; \
+    Get-Verified "$baseUrl/openjdk-$($env:JEXTRACT_VERSION)-jextract+$($env:JEXTRACT_BUILD)_windows-x64_bin.tar.gz" jextract.tar.gz $env:JEXTRACT_SHA256 ; \
     New-Item -ItemType Directory -Force C:\\jextract | Out-Null ; \
     tar -xzf jextract.tar.gz -C C:\\jextract ; \
     Remove-Item jextract.tar.gz ; \

@@ -79,8 +79,10 @@ if(WIN32)
 endif()
 
 # Reproducible Windows binaries: by default lld writes the link time into the PE headers, so every
-# build differs.  CI checks that the checked-in binaries are identical to a fresh build.
-if(WIN32)
+# build differs.  CI checks that the checked-in binaries are identical to a fresh build.  The flag is
+# for MinGW-style linkers, such as llvm-mingw's in Dockerfile-build-windows; MSVC-style toolchains
+# (cl, clang-cl) don't accept it.
+if(MINGW)
     target_link_options(asnapplication PRIVATE -Wl,--no-insert-timestamp)
 endif()
 
@@ -91,7 +93,7 @@ add_executable(convert-v2x
 target_link_libraries(convert-v2x PRIVATE asnapplication)
 
 # Reproducible, as for the library above
-if(WIN32)
+if(MINGW)
     target_link_options(convert-v2x PRIVATE -Wl,--no-insert-timestamp)
 endif()
 

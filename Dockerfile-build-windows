@@ -124,12 +124,14 @@ RUN $filesToRemove = @( \
 # $ErrorActionPreference only catches PowerShell-terminating errors, not a
 # non-zero exit code from a native process, so check explicitly after each
 # cmake/ctest invocation instead of silently falling through to Copy-Item.
+# The messages are built from single-quoted strings: the RUN command line
+# reaches PowerShell with its double quotes removed.
 RUN cmake -G Ninja -DCMAKE_C_COMPILER=clang . ; \
-    if ($LASTEXITCODE -ne 0) { throw "cmake configure failed with exit code $LASTEXITCODE" } ; \
+    if ($LASTEXITCODE -ne 0) { throw ('cmake configure failed with exit code ' + $LASTEXITCODE) } ; \
     cmake --build . --verbose ; \
-    if ($LASTEXITCODE -ne 0) { throw "cmake build failed with exit code $LASTEXITCODE" } ; \
+    if ($LASTEXITCODE -ne 0) { throw ('cmake build failed with exit code ' + $LASTEXITCODE) } ; \
     ctest --output-on-failure ; \
-    if ($LASTEXITCODE -ne 0) { throw "ctest failed with exit code $LASTEXITCODE" } ; \
+    if ($LASTEXITCODE -ne 0) { throw ('ctest failed with exit code ' + $LASTEXITCODE) } ; \
     New-Item -ItemType Directory -Force out | Out-Null ; \
     Copy-Item asnapplication.dll out\\asnapplication.dll ; \
     Copy-Item convert-v2x.exe out\\convert-v2x.exe ; \
@@ -165,6 +167,8 @@ COPY --from=build-shared C:/build/out                  C:/build/out/
 
 ENV JEXTRACT="C:\\jextract\\jextract-25\\bin\\jextract.bat"
 
+# The RUN command line reaches PowerShell with its double quotes removed, so the URL is built from
+# single-quoted strings rather than an interpolated "..." string
 RUN function Get-Verified([string] $Uri, [string] $OutFile, [string] $Sha256) { \
         for ($attempt = 1; ; $attempt++) { \
             try { Invoke-WebRequest -Uri $Uri -OutFile $OutFile ; break } \
@@ -174,8 +178,8 @@ RUN function Get-Verified([string] $Uri, [string] $OutFile, [string] $Sha256) { 
         if ($actual -ne $Sha256) { throw ('SHA-256 mismatch for ' + $Uri + ': expected ' + $Sha256 + ', got ' + $actual) } \
     } ; \
     $baseUrl = $env:JEXTRACT_BASE_URL ; \
-    if (-not $baseUrl) { $baseUrl = "https://download.java.net/java/early_access/jextract/$($env:JEXTRACT_VERSION)/$($env:JEXTRACT_EA)" } ; \
-    Get-Verified "$baseUrl/openjdk-$($env:JEXTRACT_VERSION)-jextract+$($env:JEXTRACT_BUILD)_windows-x64_bin.tar.gz" jextract.tar.gz $env:JEXTRACT_SHA256 ; \
+    if (-not $baseUrl) { $baseUrl = 'https://download.java.net/java/early_access/jextract/' + $env:JEXTRACT_VERSION + '/' + $env:JEXTRACT_EA } ; \
+    Get-Verified ($baseUrl + '/openjdk-' + $env:JEXTRACT_VERSION + '-jextract+' + $env:JEXTRACT_BUILD + '_windows-x64_bin.tar.gz') jextract.tar.gz $env:JEXTRACT_SHA256 ; \
     New-Item -ItemType Directory -Force C:\\jextract | Out-Null ; \
     tar -xzf jextract.tar.gz -C C:\\jextract ; \
     Remove-Item jextract.tar.gz ; \

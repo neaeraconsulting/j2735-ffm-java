@@ -60,8 +60,9 @@ RUN if [ -z "$LIBRARY_SUFFIX" ]; then \
       -e "s|^URIs: http://deb.debian.org/debian-security\$|URIs: http://snapshot.debian.org/archive/debian-security/$DEBIAN_SNAPSHOT|" \
       -e "s|^URIs: http://deb.debian.org/debian\$|URIs: http://snapshot.debian.org/archive/debian/$DEBIAN_SNAPSHOT|" \
       /etc/apt/sources.list.d/debian.sources && \
-    grep -q "snapshot.debian.org/archive/debian/$DEBIAN_SNAPSHOT" /etc/apt/sources.list.d/debian.sources && \
-    grep -q "snapshot.debian.org/archive/debian-security/$DEBIAN_SNAPSHOT" /etc/apt/sources.list.d/debian.sources && \
+    grep -qx "URIs: http://snapshot.debian.org/archive/debian/$DEBIAN_SNAPSHOT" /etc/apt/sources.list.d/debian.sources && \
+    grep -qx "URIs: http://snapshot.debian.org/archive/debian-security/$DEBIAN_SNAPSHOT" /etc/apt/sources.list.d/debian.sources && \
+    ! grep -q "^URIs:.*deb\.debian\.org" /etc/apt/sources.list.d/debian.sources && \
     apt -o Acquire::Check-Valid-Until=false update && \
     apt install -y clang && \
     apt install -y cmake && \

@@ -22,6 +22,8 @@ on:
       - 'docker-compose-build*.yml'
       - 'scripts/run-jextract.*'
       - 'scripts/copy-native-build.sh'
+      # The line endings the files are checked out with, which the byte-for-byte comparison depends on
+      - '.gitattributes'
       # The submodule pointer: the C files come from asn1_codec's 2024.tar.gz
       - 'asn1_codec'
       - 'j2735-2024-ffm-lib/lib/**'

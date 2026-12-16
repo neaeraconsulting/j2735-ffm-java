@@ -56,7 +56,9 @@ if [ -n "$bindings" ]; then
   paths+=("$java")
 fi
 
-changes=$(git status --porcelain -- "${paths[@]}")
+# --untracked-files=all lists every new file, such as a newly generated class, whatever the
+# status.showUntrackedFiles setting
+changes=$(git status --porcelain --untracked-files=all -- "${paths[@]}")
 if [ -n "$changes" ]; then
   echo "The build output differs from the checked-in files:"
   echo "$changes"

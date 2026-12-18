@@ -25,6 +25,8 @@ Each organization that maintains a copy of this repository can publish under its
 
 The examples below use `com.neaeraconsulting`; substitute the groupId of the publisher you want.  When built from source, the library uses the groupId `com.neaeraconsulting` regardless of which fork the source comes from.
 
+### Gradle
+
 To use the library from a Gradle project, add a `configurations` section to `build.gradle`:
 
 ```groovy
@@ -40,12 +42,12 @@ Add the Java dependency to the `dependencies` section in the normal way, and als
 ```groovy
 dependencies {
     ...
-    implementation 'com.neaeraconsulting:j2735-2024-ffm-lib:3.0.0-beta7'
+    implementation 'com.neaeraconsulting:j2735-2024-ffm-lib:3.0.0'
     
     nativeLibraryArtifact_windows_x86_64 (
             group: 'com.neaeraconsulting',
             name: 'j2735-2024-ffm-lib',
-            version: '3.0.0-beta7',
+            version: '3.0.0',
             classifier: 'windows-x86_64',
             ext: 'dll',
             transitive: false
@@ -54,7 +56,7 @@ dependencies {
     nativeLibraryArtifact_linux_x86_64 (
             group: 'com.neaeraconsulting',
             name: 'j2735-2024-ffm-lib',
-            version: '3.0.0-beta7',
+            version: '3.0.0',
             classifier: 'linux-x86_64',
             ext: 'so',
             transitive: false
@@ -63,7 +65,7 @@ dependencies {
     nativeLibraryArtifact_linux_aarch64 (
             group: 'com.neaeraconsulting',
             name: 'j2735-2024-ffm-lib',
-            version: '3.0.0-beta7',
+            version: '3.0.0',
             classifier: 'linux-aarch64',
             ext: 'so',
             transitive: false
@@ -132,7 +134,105 @@ jar {
 
 to prevent native access warnings when running the client.
 
-Instructions for consuming from a Maven POM are similar, writeup TBD.
+### Maven
+
+To use the library from a Maven project, add the Java dependency to `pom.xml` in the normal way:
+
+```xml
+<dependency>
+    <groupId>com.neaeraconsulting</groupId>
+    <artifactId>j2735-2024-ffm-lib</artifactId>
+    <version>3.0.0</version>
+</dependency>
+```
+
+Use the `maven-dependency-plugin` to copy the native libraries, renamed, and the runtime dependencies to `target/libs`:
+
+```xml
+<plugin>
+    <groupId>org.apache.maven.plugins</groupId>
+    <artifactId>maven-dependency-plugin</artifactId>
+    <version>3.8.1</version>
+    <executions>
+        <execution>
+            <id>copy-native-libraries</id>
+            <phase>package</phase>
+            <goals>
+                <goal>copy</goal>
+            </goals>
+            <configuration>
+                <outputDirectory>${project.build.directory}/libs</outputDirectory>
+                <artifactItems>
+                    <artifactItem>
+                        <groupId>com.neaeraconsulting</groupId>
+                        <artifactId>j2735-2024-ffm-lib</artifactId>
+                        <version>3.0.0</version>
+                        <classifier>windows-x86_64</classifier>
+                        <type>dll</type>
+                        <destFileName>asnapplication.dll</destFileName>
+                    </artifactItem>
+                    <artifactItem>
+                        <groupId>com.neaeraconsulting</groupId>
+                        <artifactId>j2735-2024-ffm-lib</artifactId>
+                        <version>3.0.0</version>
+                        <classifier>linux-x86_64</classifier>
+                        <type>so</type>
+                        <destFileName>libasnapplication.so</destFileName>
+                    </artifactItem>
+                    <artifactItem>
+                        <groupId>com.neaeraconsulting</groupId>
+                        <artifactId>j2735-2024-ffm-lib</artifactId>
+                        <version>3.0.0</version>
+                        <classifier>linux-aarch64</classifier>
+                        <type>so</type>
+                        <destFileName>libasnapplication-arm64.so</destFileName>
+                    </artifactItem>
+                </artifactItems>
+            </configuration>
+        </execution>
+        <execution>
+            <id>copy-dependencies</id>
+            <phase>package</phase>
+            <goals>
+                <goal>copy-dependencies</goal>
+            </goals>
+            <configuration>
+                <outputDirectory>${project.build.directory}/libs</outputDirectory>
+                <includeScope>runtime</includeScope>
+            </configuration>
+        </execution>
+    </executions>
+</plugin>
+```
+
+**Note the "classifier", "type", and "destFileName" elements.**  The native libraries are copied with `artifactItems` rather than declared as dependencies, so they don't end up on the classpath.
+
+Finally, build the client JAR into the same directory, with the classpath and the native access flag in its MANIFEST:
+
+```xml
+<plugin>
+    <groupId>org.apache.maven.plugins</groupId>
+    <artifactId>maven-jar-plugin</artifactId>
+    <version>3.4.2</version>
+    <configuration>
+        <outputDirectory>${project.build.directory}/libs</outputDirectory>
+        <archive>
+            <manifest>
+                <mainClass>org.example.Main</mainClass>
+                <addClasspath>true</addClasspath>
+                <useUniqueVersions>false</useUniqueVersions>
+            </manifest>
+            <manifestEntries>
+                <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
+            </manifestEntries>
+        </archive>
+    </configuration>
+</plugin>
+```
+
+`useUniqueVersions` is needed when depending on a snapshot version.  It makes the MANIFEST classpath use the `-SNAPSHOT` JAR names that `copy-dependencies` writes, rather than the timestamped snapshot names.
+
+After `mvn package`, run the client from `target/libs`, where the library finds the native library for the platform.
 
 ## Usage
 
@@ -153,6 +253,8 @@ Each codec has two constructors:
 // Auto-detect the native library in the working directory
 GeneralCodec codec = new GeneralCodec(262144L, 8192L, 512L);
 ```
+
+All codecs in one class loader share one native library.  The first codec constructed loads it, and later codecs must be given the same file, or their constructor throws `IllegalStateException`.  Paths are compared after resolving them to the real path, so an identical copy of the library at another path is rejected.  To use a different native library at the same time, load the library's classes in a separate class loader.
 
 The `LibraryDetector` class exposes the same lookup (`findLibrary`, `findLibraryFromResource`, `getLibraryFilename`) for callers who want to resolve the path themselves.
 
@@ -683,6 +785,9 @@ or in YAML format at:
 
 http://localhost:4000/api-docs.yaml
 
+## Contributing
+
+Issues and pull requests are welcome in [neaeraconsulting/j2735-ffm-java](https://github.com/neaeraconsulting/j2735-ffm-java): open pull requests into the `develop` branch.  See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
 # Notes
 
